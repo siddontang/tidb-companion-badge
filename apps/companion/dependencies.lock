@@ -1,0 +1,17 @@
+dependencies:
+  idf:
+    source:
+      type: idf
+    version: 5.5.4
+  lvgl:
+    dependencies: []
+    source:
+      path: /Users/siddon/.raft/agents/f8206810-5eed-4dc0-8855-a1b0c4202844/sugarat/v2/fw/firmware/components/lvgl
+      type: local
+    version: 8.3.11
+direct_dependencies:
+- idf
+- lvgl/lvgl
+manifest_hash: 24f86e3adc15573dd9b78d3cde9c6c9b3d1a78174d5cc8c9966fbf9feaba8b64
+target: esp32s3
+version: 2.0.0

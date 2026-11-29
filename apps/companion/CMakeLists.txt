@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+set(board_root "${CMAKE_CURRENT_LIST_DIR}/../../components")
+set(EXTRA_COMPONENT_DIRS "${board_root}/sdgoods_board" "${board_root}/sdgoods_launcher" "${board_root}/lvgl" "${board_root}/jpegenc" "${board_root}/sugarat_audio")
+set(COMPONENTS main)
+include($ENV{IDF_PATH}/tools/cmake/project.cmake)
+project(tidb_companion)
