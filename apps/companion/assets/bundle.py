@@ -1,4 +1,4 @@
-"""Compress the two portraits and the lossless voice track together for flash."""
+"""Compress the two portraits together for flash."""
 from pathlib import Path
 import sys
 import zlib

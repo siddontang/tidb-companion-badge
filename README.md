@@ -31,18 +31,31 @@ A full-slot backup restores both the app and its launcher cover.
 2. Bump `apps/companion/version.txt` (semver; the launcher shows it).
 3. `./build.sh`, deploy, check on the badge.
 4. Commit, `git tag v<version>`. Keep the released bin outside git
-   (currently `~/.local/share/sugarat-tianyi/tia-v2-20261129/`).
+   (currently `~/.local/share/sugarat-tianyi/releases/`).
+
+## Stories
+The app tells one of several value stories; the presenter picks it after **Meet TiDB**
+(2x2 picker). Each story has the same 7 cues: hook, tap, response, tap, response, proof, close
+(LinkedIn QR). Text, captions and voice takes: `assets/stories.py`. Visuals: `main/story_<id>.c`
+(hook + interactive scene); proof and close scenes are shared in `main/stage.c`.
+
+To add a story: add it to `stories.py`, render a take, find cuts, add `main/story_<id>.c`,
+list it in `main/stories.c` and in the `foreach` in `main/CMakeLists.txt`.
 
 ## Assets (`apps/companion/assets`)
 | What | Command | Output |
 |---|---|---|
-| Speech (voice + cue captions) | `python3 assets/speech.py` | `main/speech.pcm`, `main/speech.h` |
-| New voice take | `render_v2.py assets/voice.py out.wav [seed]` (MLX, `tia-voice-design` env) | wav to pick from |
+| Voice take for a story | `render_style.py voice/<take>.wav STYLE STORY [SEED]` (MLX, `tia-voice-design` env) | wav to pick from |
+| Cue boundaries | `cuts.py STORY voice/<take>.wav` (faster-whisper) | `TAKES` entry for `stories.py` |
+| Speech (all stories) | `python3 assets/speech.py` | `main/speech_<id>.adpcm`, `main/speech_<id>.h` |
 | Launcher cover | `media-venv/bin/python assets/cover.py` | `build/launcher-cover.bin` |
 | Portraits | `assets/pack.py` | `main/*.rgb`, `main/portraits.h` |
 | Diagram icons | `assets/diagrams.py` | `main/diagram.rgb`, `main/diagram_data.h` |
 
-The approved voice take is `voice/take5-42.wav`; `speech.py` cuts the unused
-"Scan to start free." span and splits it into cues, reproducing the shipped
-audio byte-for-byte. Ending QR target: `QR_URL` in `main/visual_story.c`.
+Narration is stored as IMA ADPCM at 12 kHz (about 6 KB per second) and played at 16 kHz; it is
+decoded into PSRAM when a story is picked. Four ~35 s stories take ~0.8 MB of the 1.97 MB app slot.
+
+On-device check: `tools/drive.sh` sends serial keys and saves screenshots to `backups/shots/`
+(`6` Meet TiDB, `a`-`d` pick a story, `1` tap). Opening the port reboots the badge into the app.
+Ending QR target: `QR_URL` in `main/stage.c`.
 Launcher cover format (ALCOVER1, RGB565 little-endian + A8) is documented in `cover.py`.
