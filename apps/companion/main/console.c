@@ -11,7 +11,7 @@ void sdgoods_console_ext_cmd(char c)
     case '1': sdgoods_tap_synth(180, 180, 0, 0, 1); break;
     case '2': sdgoods_tap_synth(180, 40, 0, 25, 3); break;     /* swipe down: control center */
     case '3': sdgoods_tap_synth(180, 320, 0, -25, 3); break;   /* swipe up: close overlay */
-    case '6': sdgoods_tap_synth(180, 300, 0, 0, 1); break;     /* "Meet TiDB" */
+    case '6': sdgoods_tap_synth(180, 300, 0, 0, 1); break;     /* home: tap to meet TiDB */
     case '8': sdgoods_tap_synth(180, 55, 0, 0, 1); break;
     case 'a': case 'b': case 'c': case 'd': {
         const int i = c - 'a';                                 /* Tile geometry: demo.c tile(). */

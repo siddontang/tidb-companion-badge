@@ -18,6 +18,8 @@
 #include "sdgoods_tap.h"
 #include "sugarat_audio.h"
 
+#include "home.h"
+#include "home_geometry.h"
 #include "portraits.h"
 #include "stage.h"
 
@@ -44,6 +46,8 @@ static lv_obj_t *screen, *content, *art;
 static lv_obj_t *small_face;
 static bool mouth_open;
 static uint16_t *pixels;
+static const uint8_t *logo_art, *hands_mask;   /* assets/home.py, in the media bundle */
+static uint32_t presented_loop;                  /* home loop in which Tia last nodded */
 static lv_img_dsc_t frame;
 static const lv_img_dsc_t face = {
     .header = {.cf = LV_IMG_CF_TRUE_COLOR, .w = 86, .h = 76},
@@ -116,7 +120,8 @@ static void load_media(void)
 {
     size_t full_bytes = full_view.edge * full_view.edge * 2;
     size_t close_bytes = close_view.edge * close_view.edge * 2;
-    size_t total = full_bytes + close_bytes;
+    const size_t logo_bytes = LOGO_W * LOGO_H * 4 + (LOGO_W / 2) * (LOGO_H / 2) * 4;
+    size_t total = full_bytes + close_bytes + logo_bytes + HANDS_W * HANDS_H;
     uint32_t longest = 0;
     for (size_t i = 0; i < story_count; ++i)
         if (stories[i]->samples > longest) longest = stories[i]->samples;
@@ -132,6 +137,8 @@ static void load_media(void)
     ESP_ERROR_CHECK(result == TINFL_STATUS_DONE && output == total ? ESP_OK : ESP_ERR_INVALID_SIZE);
     full_view.artwork = buffer;
     close_view.artwork = buffer + full_bytes;
+    logo_art = buffer + full_bytes + close_bytes;
+    hands_mask = logo_art + logo_bytes;
 }
 
 static void present_segment(size_t index)
@@ -261,24 +268,6 @@ static lv_obj_t *label(const char *text, int y, const lv_font_t *font, uint32_t 
     return item;
 }
 
-static lv_obj_t *button(const char *text, int center_y, action_t action, bool primary)
-{
-    lv_obj_t *item = lv_btn_create(content);
-    lv_obj_set_size(item, 186, 44);
-    lv_obj_align(item, LV_ALIGN_TOP_MID, 0, center_y - 22);
-    lv_obj_set_style_radius(item, 21, 0);
-    lv_obj_set_ext_click_area(item, 22);   /* Forgiving hit area near the round edge. */
-    lv_obj_set_style_shadow_width(item, 0, 0);
-    lv_obj_set_style_bg_color(item, lv_color_hex(primary ? 0x99cbff : 0x283d59), 0);
-    lv_obj_t *caption = lv_label_create(item);
-    lv_label_set_text(caption, text);
-    lv_obj_set_style_text_font(caption, &lv_font_montserrat_18, 0);
-    lv_obj_set_style_text_color(caption, lv_color_hex(primary ? background : white), 0);
-    lv_obj_center(caption);
-    bind(item, action);
-    return caption;
-}
-
 static void tile(const story_t *item, int index)
 {
     lv_obj_t *box = lv_obj_create(content);
@@ -342,6 +331,16 @@ static void move_art(uint32_t elapsed)
             dst[w-1-edge] = src[w-1-sample];
         }
     }
+    if (page == HOME) {
+        // Tia holds up the TiDB mark; she nods each time it is fully shown.
+        home_draw(pixels, source, w, bob, elapsed, logo_art, hands_mask);
+        const uint32_t loop = elapsed / HOME_PERIOD_MS + 1;
+        if (elapsed % HOME_PERIOD_MS >= HOME_PRESENT_MS && presented_loop != loop) {
+            presented_loop = loop;
+            greeted_at = lv_tick_get();
+            greeting = true;
+        }
+    }
     lv_obj_invalidate(art);
 }
 
@@ -354,7 +353,7 @@ static void portrait(bool zoom)
     art = lv_img_create(content);
     lv_img_set_src(art, &frame);
     lv_obj_align(art, LV_ALIGN_TOP_MID, 0, zoom ? 0 : 9);
-    bind(art, GREET);
+    bind(art, zoom ? GREET : START);   /* Home: tapping Tia starts too. */
     move_art(0);
 }
 
@@ -389,8 +388,13 @@ static void show(page_t next)
     lv_obj_set_style_bg_color(content, lv_color_hex(background), 0);
     lv_obj_set_style_bg_opa(content, LV_OPA_COVER, 0);
     if (page == HOME || page == CLOSE_UP) {
+        presented_loop = 0;
         portrait(page == CLOSE_UP);
-        if (page == HOME) button("Meet TiDB", 308, START, true);
+        if (page == HOME) {
+            // No button: the whole screen starts, like the stories' "Tap anywhere".
+            bind(content, START);
+            hint = label("Tap to meet TiDB", 298, &lv_font_montserrat_18, 0x85e6c9);
+        }
     } else if (page == PICK) {
         label("Pick a story", 40, &lv_font_montserrat_24, pale);
         for (size_t i = 0; i < story_count; ++i) tile(stories[i], (int)i);
@@ -423,6 +427,10 @@ static void animate(lv_timer_t *timer)
     if (lv_scr_act() != screen || sdgoods_app_shell_menu_is_open()) return;
     const uint32_t elapsed = lv_tick_elaps(entered);
     if (art) move_art(elapsed);
+    if (page == HOME) {
+        float pulse = 0.5f + 0.5f * sinf(elapsed * (6.2831853f / 1400));
+        lv_obj_set_style_text_opa(hint, (lv_opa_t)(150 + 105 * pulse), 0);
+    }
     if (page != INTRO) return;
     if (ending_hold) {
         uint32_t held = lv_tick_elaps(hold_started);

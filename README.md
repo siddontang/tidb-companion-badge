@@ -34,8 +34,9 @@ A full-slot backup restores both the app and its launcher cover.
    (currently `~/.local/share/sugarat-tianyi/releases/`).
 
 ## Stories
-The app tells one of several value stories; the presenter picks it after **Meet TiDB**
-(2x2 picker). Each story has the same 7 cues: hook, tap, response, tap, response, proof, close
+Home: Tia holds up the TiDB mark, which keeps growing toward the viewer and settling back
+(`main/home.c`, art from `assets/home.py`; preview off-device with `tools/home_preview.sh`).
+Tapping anywhere opens a 2x2 picker; the presenter picks the value story there. Each story has the same 7 cues: hook, tap, response, tap, response, proof, close
 (LinkedIn QR). Text, captions and voice takes: `assets/stories.py`. Visuals: `main/story_<id>.c`
 (hook + interactive scene); proof and close scenes are shared in `main/stage.c`.
 
@@ -50,12 +51,13 @@ list it in `main/stories.c` and in the `foreach` in `main/CMakeLists.txt`.
 | Speech (all stories) | `python3 assets/speech.py` | `main/speech_<id>.adpcm`, `main/speech_<id>.h` |
 | Launcher cover | `media-venv/bin/python assets/cover.py` | `build/launcher-cover.bin` |
 | Portraits | `assets/pack.py` | `main/*.rgb`, `main/portraits.h` |
+| Home logo + hands mask | `media-venv/bin/python assets/home.py` | `main/logo.rgba`, `main/hands.a8`, `main/home_geometry.h` |
 | Diagram icons | `assets/diagrams.py` | `main/diagram.rgb`, `main/diagram_data.h` |
 
 Narration is stored as IMA ADPCM at 12 kHz (about 6 KB per second) and played at 16 kHz; it is
 decoded into PSRAM when a story is picked. Four ~35 s stories take ~0.8 MB of the 1.97 MB app slot.
 
 On-device check: `tools/drive.sh` sends serial keys and saves screenshots to `backups/shots/`
-(`6` Meet TiDB, `a`-`d` pick a story, `1` tap). Opening the port reboots the badge into the app.
+(`6` or `1` tap the home screen, `a`-`d` pick a story, `1` tap). Opening the port reboots the badge into the app.
 Ending QR target: `QR_URL` in `main/stage.c`.
 Launcher cover format (ALCOVER1, RGB565 little-endian + A8) is documented in `cover.py`.
