@@ -48,6 +48,8 @@ static bool mouth_open;
 static uint16_t *pixels;
 static const uint8_t *logo_art, *hands_mask;   /* assets/home.py, in the media bundle */
 static uint32_t presented_loop;                  /* home loop in which Tia last nodded */
+static bool art_drawn, drawn_blink;              /* what `pixels` holds (move_art) */
+static int drawn_bob, drawn_top;
 static lv_img_dsc_t frame;
 static const lv_img_dsc_t face = {
     .header = {.cf = LV_IMG_CF_TRUE_COLOR, .w = 86, .h = 76},
@@ -274,7 +276,7 @@ static void tile(const story_t *item, int index)
     lv_obj_remove_style_all(box);
     lv_obj_clear_flag(box, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_size(box, 132, 100);
-    lv_obj_set_pos(box, index % 2 ? 182 : 46, index / 2 ? 192 : 86);
+    lv_obj_set_pos(box, index % 2 ? 182 : 46, index / 2 ? 206 : 100);
     lv_obj_set_style_radius(box, 18, 0);
     // Navy fill like the icons' own background, so the artwork has no visible box.
     lv_obj_set_style_bg_color(box, lv_color_hex(background), 0);
@@ -307,7 +309,16 @@ static void move_art(uint32_t elapsed)
     const bool blink = greeting ? age < 220 : elapsed % 4150 >= 3850 && elapsed % 4150 < 4000;
     int bob = zoom ? 0 : (int)lroundf(1.5f * sinf(phase));
     if (greeting) bob += (int)lroundf(3.0f * sinf(age * (3.14159265f / 550)));
-    for (int y = 0; y < h; ++y) {
+    // Rows above the swaying hair are the same as last frame unless Tia moved or blinked, or
+    // the logo drew there last time: skip rebuilding and re-sending them.
+    const float pinned = zoom ? .12f : .40f;
+    int keep = 0;
+    if (art_drawn && bob == drawn_bob && blink == drawn_blink) {
+        keep = (int)(h * pinned);
+        if (keep > drawn_top) keep = drawn_top;
+    }
+    art_drawn = true; drawn_bob = bob; drawn_blink = blink; drawn_top = h;
+    for (int y = keep; y < h; ++y) {
         int sy = y - bob;
         if (sy < 0) sy = 0;
         if (sy >= h) sy = h - 1;
@@ -319,12 +330,15 @@ static void move_art(uint32_t elapsed)
             memcpy(dst + view->eye_x, row, view->eye_width * sizeof(*dst));
         }
         // Pin the lettering and face. Displace the flowing side locks, sleeves and ribbons.
-        float weight = fmaxf(0.f, ((float)y/h - (zoom ? .12f : .40f)) * 1.65f);
+        float weight = fmaxf(0.f, ((float)y/h - pinned) * 1.65f);
         int drift = (int)lroundf(4 * weight * sinf(phase + 3.f * y / h));
         if (!drift) continue;
         int wing = w * (zoom ? 30 : 32) / 100;
-        for (int edge = 0; edge < wing; ++edge) {
-            int dx = drift * (wing - edge) / wing;
+        // dx = drift * (wing - edge) / wing, stepped in 16.16 fixed point (no per-pixel divide).
+        const int32_t step = drift * 65536 / wing;
+        int32_t shift = drift * 65536;
+        for (int edge = 0; edge < wing; ++edge, shift -= step) {
+            int dx = shift / 65536;
             int sample = edge - dx;
             if (sample < 0) sample = 0;
             dst[edge] = src[sample];
@@ -333,7 +347,8 @@ static void move_art(uint32_t elapsed)
     }
     if (page == HOME) {
         // Tia holds up the TiDB mark; she nods each time it is fully shown.
-        home_draw(pixels, source, w, bob, elapsed, logo_art, hands_mask);
+        drawn_top = home_draw(pixels, source, w, bob, elapsed, logo_art, hands_mask);
+        if (drawn_top < keep) keep = drawn_top;
         const uint32_t loop = elapsed / HOME_PERIOD_MS + 1;
         if (elapsed % HOME_PERIOD_MS >= HOME_PRESENT_MS && presented_loop != loop) {
             presented_loop = loop;
@@ -341,7 +356,10 @@ static void move_art(uint32_t elapsed)
             greeting = true;
         }
     }
-    lv_obj_invalidate(art);
+    lv_area_t dirty;
+    lv_obj_get_coords(art, &dirty);
+    dirty.y1 += keep;
+    lv_obj_invalidate_area(art, &dirty);
 }
 
 static void portrait(bool zoom)
@@ -350,9 +368,10 @@ static void portrait(bool zoom)
     frame = (lv_img_dsc_t){.header = {.cf = LV_IMG_CF_TRUE_COLOR, .w = w, .h = h},
                            .data_size = w*h*2, .data = (const uint8_t *)pixels};
     lv_img_cache_invalidate_src(&frame);
+    art_drawn = false;
     art = lv_img_create(content);
     lv_img_set_src(art, &frame);
-    lv_obj_align(art, LV_ALIGN_TOP_MID, 0, zoom ? 0 : 9);
+    lv_obj_align(art, LV_ALIGN_TOP_MID, 0, zoom ? 0 : PORTRAIT_Y);
     bind(art, zoom ? GREET : START);   /* Home: tapping Tia starts too. */
     move_art(0);
 }
@@ -361,7 +380,7 @@ static void face_icon(void)
 {
     lv_obj_t *icon = small_face = lv_img_create(content);
     lv_img_set_src(icon, &face);
-    lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, -6);
+    lv_obj_align(icon, LV_ALIGN_TOP_MID, 0, 14);
     lv_img_set_zoom(icon, 164);
 }
 
@@ -390,27 +409,23 @@ static void show(page_t next)
     if (page == HOME || page == CLOSE_UP) {
         presented_loop = 0;
         portrait(page == CLOSE_UP);
-        if (page == HOME) {
-            // No button: the whole screen starts, like the stories' "Tap anywhere".
-            bind(content, START);
-            hint = label("Tap to meet TiDB", 298, &lv_font_montserrat_18, 0x85e6c9);
-        }
+        if (page == HOME) bind(content, START);   /* No button: tap anywhere to start. */
     } else if (page == PICK) {
-        label("Pick a story", 40, &lv_font_montserrat_24, pale);
+        label("Pick a story", 54, &lv_font_montserrat_24, pale);
         for (size_t i = 0; i < story_count; ++i) tile(stories[i], (int)i);
     } else {
         count_agent();
         face_icon();
-        heading = label("", 56, &lv_font_montserrat_24, pale);
+        heading = label("", 76, &lv_font_montserrat_24, pale);
         stage = stage_create(content);
         bind(stage, INTERACT);
         bind(content, INTERACT);
-        caption = label("", 209, &lv_font_montserrat_18, white);
+        caption = label("", 229, &lv_font_montserrat_18, white);
         lv_obj_set_width(caption, 275);
         lv_label_set_long_mode(caption, LV_LABEL_LONG_WRAP);
-        note = label("", 240, &lv_font_montserrat_14, 0x85e6c9);
+        note = label("", 260, &lv_font_montserrat_14, 0x85e6c9);
         lv_obj_add_flag(note, LV_OBJ_FLAG_HIDDEN);
-        hint = label("", 292, &lv_font_montserrat_18, 0x85e6c9);
+        hint = label("", 310, &lv_font_montserrat_18, 0x85e6c9);
         lv_obj_add_flag(hint, LV_OBJ_FLAG_HIDDEN);
         present_segment(0);
     }
@@ -427,10 +442,6 @@ static void animate(lv_timer_t *timer)
     if (lv_scr_act() != screen || sdgoods_app_shell_menu_is_open()) return;
     const uint32_t elapsed = lv_tick_elaps(entered);
     if (art) move_art(elapsed);
-    if (page == HOME) {
-        float pulse = 0.5f + 0.5f * sinf(elapsed * (6.2831853f / 1400));
-        lv_obj_set_style_text_opa(hint, (lv_opa_t)(150 + 105 * pulse), 0);
-    }
     if (page != INTRO) return;
     if (ending_hold) {
         uint32_t held = lv_tick_elaps(hold_started);

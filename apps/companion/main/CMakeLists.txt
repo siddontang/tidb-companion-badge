@@ -7,6 +7,8 @@ set(bundle_inputs "${CMAKE_CURRENT_LIST_DIR}/portrait.rgb" "${CMAKE_CURRENT_LIST
 add_custom_command(OUTPUT "${bundle}" COMMAND "${python}" "${packer}" "${bundle}" ${bundle_inputs}
                    DEPENDS "${packer}" ${bundle_inputs} VERBATIM)
 target_add_binary_data(${COMPONENT_LIB} "${bundle}" BINARY)
+# The home animation redraws every frame: optimise it for speed (the app is built for size).
+set_source_files_properties(home.c PROPERTIES COMPILE_OPTIONS "-O2")
 target_add_binary_data(${COMPONENT_LIB} "${CMAKE_CURRENT_LIST_DIR}/diagram.rgb" BINARY)
 # Narration per story (IMA ADPCM, assets/speech.py). Stored as-is: ADPCM does not deflate.
 foreach(story agents mysql tenants files)

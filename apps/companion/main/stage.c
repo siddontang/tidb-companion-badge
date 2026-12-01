@@ -91,7 +91,7 @@ lv_obj_t *stage_create(lv_obj_t *parent)
     lv_obj_remove_style_all(stage);
     lv_obj_clear_flag(stage, LV_OBJ_FLAG_SCROLLABLE);
     lv_obj_set_size(stage, STAGE_W, STAGE_H);
-    lv_obj_align(stage, LV_ALIGN_TOP_MID, 0, 91);
+    lv_obj_align(stage, LV_ALIGN_TOP_MID, 0, 111);
     current_scene = -1;
     return stage;
 }
